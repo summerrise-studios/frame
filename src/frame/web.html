@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frame workbench</title>
+<style>
+  :root {
+    --bg: #faf8f5; --panel: #ffffff; --ink: #1d1b18; --muted: #6f6a62; --line: #e7e2da;
+    --accent: #ff7445; --ok: #2f8f5b; --warn: #b7791f; --fix: #c2412d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #11100f; --panel: #1a1917; --ink: #f2eee8; --muted: #a59e93; --line: #2c2a27;
+            --ok: #5cc28a; --warn: #e3b04b; --fix: #ff7a66; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 18px 24px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 20px; margin: 0; } header h1 span { color: var(--accent); }
+  header p { margin: 0; color: var(--muted); }
+  main { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 20px; padding: 20px 24px; }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; padding: 16px; } }
+  main > * { min-width: 0; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  label { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  textarea { width: 100%; margin-top: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 8px;
+             background: var(--bg); color: var(--ink); resize: vertical; }
+  #script { min-height: 260px; font: 14px/1.5 "Courier Prime", "Courier New", monospace; }
+  #shots { min-height: 300px; font: 12px/1.45 ui-monospace, Consolas, monospace; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  button { border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 8px 14px; border-radius: 8px; cursor: pointer; font: inherit; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #1a0d07; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: wait; }
+  select, input[type=number] { font: inherit; padding: 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  #log { font: 12px/1.5 ui-monospace, Consolas, monospace; color: var(--muted); white-space: pre-wrap; margin-top: 12px; max-height: 160px; overflow: auto; }
+  #status { font-size: 13px; margin-top: 6px; min-height: 1.5em; } #status.bad { color: var(--fix); }
+  .summary { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); margin-bottom: 10px; }
+  .summary b { color: var(--ink); }
+  iframe { width: 100%; height: calc(100vh - 170px); min-height: 520px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .note { font-size: 13px; color: var(--muted); margin-top: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>Frame</span> workbench</h1>
+  <p>From script to shot plan, floor plan and storyboard, checked with real camera geometry.</p>
+</header>
+<main>
+  <section class="panel">
+    <label for="script">Scene (Fountain)</label>
+    <textarea id="script" spellcheck="false" placeholder="INT. KITCHEN - NIGHT&#10;&#10;Action lines.&#10;&#10;CHARACTER&#10;Dialogue."></textarea>
+    <div class="row">
+      <label for="scene">Scene</label><select id="scene"></select>
+      <label for="backend">Model</label>
+      <select id="backend"><option value="auto">auto</option><option value="claude">Claude</option><option value="ollama">Ollama (local)</option></select>
+      <label for="rounds">Rounds</label><input id="rounds" type="number" min="0" max="6" value="3" style="width:60px">
+    </div>
+    <div class="row"><button id="plan" class="primary">Plan shots with AI</button></div>
+    <div id="log"></div>
+    <label for="shots" style="display:block;margin-top:16px">Shot plan (shots.json, edit to redraw)</label>
+    <textarea id="shots" spellcheck="false"></textarea>
+    <div id="status"></div>
+    <div class="row"><button id="dl-json">Download shots.json</button><button id="dl-html">Download previz.html</button></div>
+    <p class="note">Only use scripts you wrote or have the rights to. The previz is a schematic draft for the director and DP.</p>
+  </section>
+  <section class="panel">
+    <div class="summary" id="summary"></div>
+    <iframe id="previz" sandbox title="Previz"></iframe>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let timer = null, lastHtml = "";
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+async function scenes() {
+  const {scenes} = await api("/api/scenes", {script: $("script").value});
+  const sel = $("scene"), keep = sel.value; sel.textContent = "";
+  for (const s of scenes) { const o = document.createElement("option"); o.value = s.n; o.textContent = `${s.n}: ${s.heading}`; sel.append(o); }
+  if (keep && [...sel.options].some(o => o.value === keep)) sel.value = keep;
+}
+
+async function draw() {
+  const st = $("status"); let shots;
+  try { shots = JSON.parse($("shots").value); } catch (e) { st.className = "bad"; st.textContent = "Not valid JSON yet: " + e.message; return; }
+  try {
+    const r = await api("/api/render", {script: $("script").value, shots});
+    lastHtml = r.html; $("previz").srcdoc = r.html;
+    const s = r.summary, sum = $("summary"); sum.textContent = "";
+    [["shots", s.shots], ["fit", s.ok], ["to check", s.warn], ["to fix", s.fix], ["scene problems", s.plan_problems]].forEach(([k, v]) => {
+      const span = document.createElement("span"); const b = document.createElement("b"); b.textContent = v;
+      span.append(b, document.createTextNode(" " + k)); sum.append(span); });
+    st.className = ""; st.textContent = r.ok ? "Plan checks out." : "Some shots need fixing: see the storyboard.";
+  } catch (e) { st.className = "bad"; st.textContent = e.message; }
+}
+
+$("shots").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(draw, 400); });
+$("script").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { scenes(); draw(); }, 600); });
+
+$("plan").onclick = async () => {
+  const btn = $("plan"); btn.disabled = true; $("log").textContent = "starting…";
+  try {
+    const {job} = await api("/api/plan", {script: $("script").value, scene: +($("scene").value || 1),
+                                          rounds: +$("rounds").value, backend: $("backend").value});
+    while (true) {
+      await new Promise(r => setTimeout(r, 1500));
+      const j = await api("/api/job/" + job);
+      $("log").textContent = j.log.join("\n");
+      if (j.state === "done") { $("shots").value = JSON.stringify(j.shots, null, 2); await draw(); break; }
+      if (j.state === "error") { $("log").textContent += "\nerror: " + j.error; break; }
+    }
+  } catch (e) { $("log").textContent += "\nerror: " + e.message; }
+  btn.disabled = false;
+};
+
+function download(name, text, type) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; a.click();
+}
+$("dl-json").onclick = () => download("shots.json", $("shots").value, "application/json");
+$("dl-html").onclick = () => download("previz.html", lastHtml, "text/html");
+
+api("/api/example").then(async r => {
+  $("script").value = r.script;
+  if (r.shots) $("shots").value = JSON.stringify(r.shots, null, 2);
+  await scenes(); if (r.shots) draw();
+});
+</script>
+</body>
+</html>

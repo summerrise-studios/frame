@@ -59,8 +59,45 @@ def main(argv: list[str] | None = None) -> int:
     rd.add_argument("shots", type=Path)
     rd.add_argument("-o", "--output", type=Path, help="default: next to shots.json as previz.html")
 
+    pl = sub.add_parser("plan", help="draft a shot plan with a language model, check it, revise it, draw it")
+    pl.add_argument("script", type=Path)
+    pl.add_argument("-s", "--scene", type=int, default=1)
+    pl.add_argument("-o", "--output", type=Path, help="default: shots.json next to the script")
+    pl.add_argument("--llm", default="auto", help="claude, ollama or auto (default)")
+    pl.add_argument("--model", help="model name for the chosen backend")
+    pl.add_argument("--rounds", type=int, default=3, help="check-and-revise rounds (default 3)")
+    pl.add_argument("--think", action="store_true", help="let a local model think first (slower)")
+
+    sv = sub.add_parser("serve", help="open the workbench in your browser")
+    sv.add_argument("--port", type=int, default=8766)
+    sv.add_argument("--host", default="127.0.0.1")
+    sv.add_argument("--llm", default="auto")
+    sv.add_argument("--model")
+    sv.add_argument("--no-browser", action="store_true")
+
     args = ap.parse_args(argv)
+    if args.cmd == "serve":
+        from .web import serve
+        return serve(args.host, args.port, args.llm, args.model, not args.no_browser)
     script = fountain.load(args.script)
+
+    if args.cmd == "plan":
+        from .llm import LLMError, pick
+        from .planner import plan_scene
+        try:
+            llm = pick(args.llm, args.model, think=args.think)
+            out = plan_scene(script, llm, args.scene, args.rounds, log=lambda m: print(m, flush=True))
+        except LLMError as e:
+            print(f"frame: {e}", file=sys.stderr)
+            return 2
+        shots_path = args.output or args.script.with_name("shots.json")
+        shots_path.write_text(json.dumps(out.data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        html = shots_path.with_name("previz.html")
+        html.write_text(render.page(out.plan, script.scene(out.plan.scene)), encoding="utf-8")
+        print()
+        _print_check(out.plan)
+        print(f"\nwrote {shots_path} and {html}")
+        return 0 if out.plan.ok else 1
 
     if args.cmd == "scene":
         if args.json:

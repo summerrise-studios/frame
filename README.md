@@ -1,8 +1,8 @@
-<img src=".github/banner.png" alt="Frame — AI pre-visualization, by Summer Rise Studios" width="100%">
+<img src=".github/banner.png" alt="Frame: AI pre-visualization, by Summer Rise Studios" width="100%">
 
 <p>
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-ff7445?style=flat-square"></a>
-  <img alt="Status: early prototype" src="https://img.shields.io/badge/status-early%20prototype-5e5a53?style=flat-square">
+  <img alt="Status: v1 prototype" src="https://img.shields.io/badge/status-v1%20prototype-5e5a53?style=flat-square">
   <a href="https://github.com/summerrise-studios/frame/actions/workflows/tests.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/summerrise-studios/frame/tests.yml?branch=main&label=tests&style=flat-square"></a>
   <a href="https://www.summerrise.studio"><img alt="Website: summerrise.studio" src="https://img.shields.io/badge/web-summerrise.studio-11100f?style=flat-square"></a>
 </p>
@@ -24,9 +24,8 @@ Seeing a scene before it's built lets a director make decisions about framing, l
 The first prototype turns one screenplay scene into a shot plan you can check
 and see:
 
-- **Claude plans the shots.** In [Claude Code](https://claude.com/claude-code),
-  the [`frame` skill](.claude/skills/frame/SKILL.md) has Claude block the scene,
-  then choose each shot's size, lens, angle, move and camera position.
+- **A language model plans the shots.** It blocks the scene, then chooses each
+  shot's size, lens, angle, move and camera position.
 - **The `frame` tool checks them with real camera geometry.** It reads the
   script ([Fountain](https://fountain.io) format), works out what each lens
   actually sees from where the camera stands, and flags:
@@ -35,6 +34,9 @@ and see:
   - shots that cross the 180-degree line and would flip screen direction;
   - possible jump cuts, uncovered beats, unseen speakers, and pacing that's far
     off the script's length.
+- **The loop revises.** Every problem goes back to the model with the numbers
+  (who falls out of frame, the distance a lens needs for the size it wants),
+  and the best plan from any round is kept.
 - **It draws the result:** a top-down floor plan with every camera and its
   field of view, and a storyboard frame for each shot, projected through that
   shot's lens.
@@ -46,19 +48,35 @@ Worked example, an original scene called *Last Train*:
 
 ### Try it
 
-Needs Python 3.10 or newer. There are no other dependencies.
+Needs Python 3.10 or newer. The core has no other dependencies.
 
 ```bash
 git clone https://github.com/summerrise-studios/frame.git
 cd frame
-pip install -e .
+pip install -e ".[claude]"
+frame serve                                   # the workbench, in your browser
+frame plan scenes/my-scene.fountain           # writes shots.json and previz.html
+```
+
+`frame serve` opens a local workbench: paste a scene, press *Plan shots with
+AI*, then edit the plan and watch the floor plan and storyboard redraw as you
+type. Download `shots.json` or the previz page.
+
+The tools that need no model at all:
+
+```bash
 frame scene examples/last-train/scene.fountain
 frame check examples/last-train/scene.fountain examples/last-train/shots.json
 frame render examples/last-train/scene.fountain examples/last-train/shots.json
 ```
 
-To plan your own scene, open the repository in Claude Code and ask:
-*"Use the frame skill to plan the shots for scenes/my-scene.fountain"*.
+### Which model plans the shots
+
+| Backend | How to use it | Notes |
+|---|---|---|
+| Claude (default when configured) | set `ANTHROPIC_API_KEY`, `--llm claude` | Claude Opus 5.5 with adaptive thinking and structured outputs. The quality path. |
+| Ollama (local, free) | install [Ollama](https://ollama.com), `ollama pull qwen2.5:7b`, `--llm ollama --model qwen2.5:7b` | Runs offline. On a 6 GB laptop GPU, qwen2.5:7b planned the example scene in about 5 minutes and passed the check, with plainer coverage (10 shots, mostly singles). |
+| Claude Code | open the repo in Claude Code: *"Use the frame skill to plan the shots for scenes/my-scene.fountain"* | The [`frame` skill](.claude/skills/frame/SKILL.md) runs the same loop. |
 
 ### Limits
 
@@ -70,8 +88,8 @@ To plan your own scene, open the repository in Claude Code and ask:
 
 ## Status
 
-**Early prototype.** Parsing, the camera checks and the drawing work and are
-tested; the shot planning runs through Claude Code. Watch this repository, or
+**v1 prototype.** Parsing, the camera checks, the planning loop, the drawing
+and the workbench work end to end and are tested. Watch this repository, or
 [join the list](https://www.summerrise.studio/#contact) to hear about demos,
 releases and research notes.
 

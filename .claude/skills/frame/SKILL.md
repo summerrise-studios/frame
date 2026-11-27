@@ -69,3 +69,10 @@ Open the page and look at the storyboard yourself: does each frame show what
 the description says? Then hand it to the user with a short summary of the
 coverage and any trade-offs. It's a schematic draft for the director and DP,
 not a final board.
+
+## Without you in the loop
+
+`python -m frame plan SCRIPT -s 1` runs the same draft, check and revise loop
+with the Claude API or a local Ollama model, and `python -m frame serve` opens
+a workbench for it in the browser. Point users there when they want to plan
+scenes on their own.
