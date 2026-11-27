@@ -75,6 +75,7 @@ frame render examples/last-train/scene.fountain examples/last-train/shots.json
 | Backend | How to use it | Notes |
 |---|---|---|
 | Claude (default when configured) | set `ANTHROPIC_API_KEY`, `--llm claude` | Claude Opus 5.5 with adaptive thinking and structured outputs. The quality path. |
+| Gemini (free tier) | set `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/api-keys), `--llm gemini` | gemini-3.5-flash by default. Planned the example scene cleanly on the first draft, in about a minute. |
 | Ollama (local, free) | install [Ollama](https://ollama.com), `ollama pull qwen2.5:7b`, `--llm ollama --model qwen2.5:7b` | Runs offline. On a 6 GB laptop GPU, qwen2.5:7b planned the example scene in about 5 minutes and passed the check, with plainer coverage (10 shots, mostly singles). |
 | Claude Code | open the repo in Claude Code: *"Use the frame skill to plan the shots for scenes/my-scene.fountain"* | The [`frame` skill](.claude/skills/frame/SKILL.md) runs the same loop. |
 

@@ -63,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("script", type=Path)
     pl.add_argument("-s", "--scene", type=int, default=1)
     pl.add_argument("-o", "--output", type=Path, help="default: shots.json next to the script")
-    pl.add_argument("--llm", default="auto", help="claude, ollama or auto (default)")
+    pl.add_argument("--llm", default="auto", help="claude, gemini, ollama or auto (default)")
     pl.add_argument("--model", help="model name for the chosen backend")
     pl.add_argument("--rounds", type=int, default=3, help="check-and-revise rounds (default 3)")
     pl.add_argument("--think", action="store_true", help="let a local model think first (slower)")
